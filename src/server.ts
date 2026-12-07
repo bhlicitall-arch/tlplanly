@@ -24,7 +24,23 @@ import { createSaasStore, PublicUser } from './saas/store';
 try { require('dotenv').config(); } catch {}
 
 const app = express();
-app.use(cors({ origin: true, credentials: true }));
+const CORS_ALLOWED_ORIGINS = new Set(
+  (process.env.CORS_ALLOWED_ORIGINS || '')
+    .split(',')
+    .map(origin => origin.trim())
+    .filter(Boolean)
+);
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin) return callback(null, true);
+    if (CORS_ALLOWED_ORIGINS.has(origin)) return callback(null, true);
+    if (process.env.NODE_ENV !== 'production' && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
+      return callback(null, true);
+    }
+    return callback(null, false);
+  },
+  credentials: true,
+}));
 app.use(express.json({ limit: '25mb' }));
 
 // ── Carrega Skills TLPlanly como contexto adicional ───────────────────────
@@ -68,8 +84,14 @@ const DEEPSEEK_KEY = process.env.DEEPSEEK_API_KEY || process.env.AI_FALLBACK_KEY
 const DEEPSEEK_MODEL = process.env.DEEPSEEK_MODEL || 'deepseek-v4-flash';
 const SESSION_COOKIE = 'tlplanly_session';
 const SESSION_DAYS = 7;
-const SESSION_SECRET = process.env.SESSION_SECRET || 'tlplanly-dev-session-secret';
-const BETA_ACCESS = process.env.TLPLANLY_BETA_ACCESS !== '0';
+const SESSION_SECRET = (() => {
+  const secret = process.env.SESSION_SECRET || '';
+  if (process.env.NODE_ENV === 'production' && secret.length < 32) {
+    throw new Error('[TLPlanly] SESSION_SECRET obrigatorio (>= 32 chars) em producao.');
+  }
+  return secret || 'tlplanly-dev-session-secret';
+})();
+const BETA_ACCESS = process.env.NODE_ENV !== 'production' && process.env.TLPLANLY_BETA_ACCESS === '1';
 const saasStore = createSaasStore();
 
 type AuthedRequest = Request & { user?: PublicUser };
@@ -770,20 +792,24 @@ app.use('/frontend', (_req, res, next) => {
   res.setHeader('Expires', '0');
   next();
 });
-[
-  path.join(__dirname, '..'),
-  path.join(__dirname, '../..'),
-  process.cwd(),
-].forEach(root => {
-  if (fs.existsSync(root)) app.use(express.static(path.resolve(root)));
-});
+const frontendDirs = [
+  path.join(__dirname, '../../frontend'),
+  path.join(__dirname, '../frontend'),
+  path.resolve(process.cwd(), 'frontend'),
+];
+const frontendDir = frontendDirs.find(dir => fs.existsSync(dir));
+if (frontendDir) {
+  app.use('/frontend', express.static(path.resolve(frontendDir), { dotfiles: 'deny' }));
+}
+
+const HOST = process.env.HOST || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
 
 // ── Start ─────────────────────────────────────────────────────────────────
 async function startServer() {
   await saasStore.init();
-  app.listen(PORT, () => {
+  app.listen(Number(PORT), HOST, () => {
     console.log('TLPlanly Server - TechLicense');
-    console.log(`http://localhost:${PORT}`);
+    console.log(`http://${HOST}:${PORT}`);
     console.log(`Persistencia: ${saasStore.mode}`);
     console.log(`Anthropic API: ${anthropic ? 'configurada' : 'ausente'}`);
   });

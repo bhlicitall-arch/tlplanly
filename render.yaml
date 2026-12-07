@@ -24,6 +24,8 @@ services:
         generateValue: true
       - key: TLPLANLY_REGISTRATION_COUPONS
         sync: false
+      - key: TLPLANLY_BETA_ACCESS
+        value: "0"
 
 databases:
   - name: tlplanly-postgres

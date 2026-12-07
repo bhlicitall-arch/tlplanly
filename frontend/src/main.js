@@ -1424,7 +1424,7 @@ function obrasConsultaAvancada() {
   }
   el.innerHTML = `<div class="cpu-op-summary">${rows.length} obra(s) encontrada(s)</div>` + rows.slice(0, 12).map(obra => {
     const r = obraResumo(obra);
-    return `<button class="obra-advanced-row" onclick="obrasAbrir('${obra.id}')">
+    return `<button class="obra-advanced-row" data-obra-action="abrir" data-obra-id="${escapeHtml(String(obra.id))}">
       <strong>${escapeHtml(obra.numero)} · ${escapeHtml(obra.nome)}</strong>
       <span>${escapeHtml(obra.cliente || 'Sem cliente')} · ${escapeHtml(obra.bancoBase || 'Base local')} · ${r.lotes} lote(s) · ${fmtMoeda(r.total)}</span>
     </button>`;
@@ -1523,9 +1523,9 @@ function obrasRender() {
           <td><strong>${fmtMoeda(r.total)}</strong></td>
           <td>
             <div class="obra-row-actions">
-              <button class="btn btn-outline btn-sm" onclick="obrasAbrir('${obra.id}')">Abrir</button>
-              <button class="btn btn-outline btn-sm" onclick="obrasCopiar('${obra.id}')">Copiar</button>
-              <button class="btn btn-outline btn-sm" onclick="obrasExcluir('${obra.id}')">Excluir</button>
+              <button class="btn btn-outline btn-sm" data-obra-action="abrir" data-obra-id="${escapeHtml(String(obra.id))}">Abrir</button>
+              <button class="btn btn-outline btn-sm" data-obra-action="copiar" data-obra-id="${escapeHtml(String(obra.id))}">Copiar</button>
+              <button class="btn btn-outline btn-sm" data-obra-action="excluir" data-obra-id="${escapeHtml(String(obra.id))}">Excluir</button>
             </div>
           </td>
         </tr>`;
@@ -1538,7 +1538,7 @@ function obrasRender() {
     const lista = (STATE.obrasRecentes || []).map(id => STATE.obras.find(obra => obra.id === id)).filter(Boolean);
     recentes.innerHTML = lista.length ? lista.map(obra => {
       const r = obraResumo(obra);
-      return `<button class="obra-recent-card" onclick="obrasAbrir('${obra.id}')">
+      return `<button class="obra-recent-card" data-obra-action="abrir" data-obra-id="${escapeHtml(String(obra.id))}">
         <span>${escapeHtml(obra.numero)} · ${escapeHtml(obra.nome)}</span>
         <small>${escapeHtml(obra.cliente || 'Sem cliente')} · ${r.itens} item(ns) · ${fmtMoeda(r.total)}</small>
       </button>`;
@@ -1555,11 +1555,32 @@ function obrasRender() {
           <strong>${escapeHtml(lote.codigo)} · ${escapeHtml(lote.nome)}</strong>
           <span>${escapeHtml(lote.descricao || 'Sem descrição adicional')}</span>
         </div>
-        <button class="btn btn-outline btn-sm" onclick="obrasExcluirLote('${lote.id}')">Excluir</button>
+        <button class="btn btn-outline btn-sm" data-lote-action="excluir" data-lote-id="${escapeHtml(String(lote.id))}">Excluir</button>
       </div>`).join('');
     }
   }
   obrasServicosRender();
+}
+
+if (typeof document !== 'undefined' && !window.__tlplanlyObrasDelegationAttached) {
+  window.__tlplanlyObrasDelegationAttached = true;
+  document.addEventListener('click', (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+    const obraBtn = target.closest('[data-obra-action]');
+    if (obraBtn) {
+      const id = obraBtn.getAttribute('data-obra-id') || '';
+      const action = obraBtn.getAttribute('data-obra-action');
+      if (action === 'abrir') obrasAbrir(id);
+      else if (action === 'copiar') obrasCopiar(id);
+      else if (action === 'excluir') obrasExcluir(id);
+      return;
+    }
+    const loteBtn = target.closest('[data-lote-action]');
+    if (loteBtn && loteBtn.getAttribute('data-lote-action') === 'excluir') {
+      obrasExcluirLote(loteBtn.getAttribute('data-lote-id') || '');
+    }
+  });
 }
 
 function obrasScrollServicos() {

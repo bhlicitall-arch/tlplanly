@@ -618,7 +618,12 @@ export class PostgresSaasStore implements SaasStore {
     const isLocal = /localhost|127\.0\.0\.1/.test(databaseUrl);
     this.pool = new Pool({
       connectionString: databaseUrl,
-      ssl: isLocal ? false : { rejectUnauthorized: false },
+      ssl: isLocal
+        ? false
+        : {
+            rejectUnauthorized: process.env.PGSSL_REJECT_UNAUTHORIZED !== 'false',
+            ...(process.env.PGSSL_CA ? { ca: process.env.PGSSL_CA } : {}),
+          },
     });
   }
 
